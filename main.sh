@@ -4,6 +4,7 @@ FOLDERID="tkp5e-jzoss"
 SYNCEDDEVICENAME="cloak"
 COMMUNICATIONPORT=9000
 PROGRAMNAME="prism"
+REQUIRESETHERNET="false"
 
 #creates and remembers a temp file to store recieved data ccacress processes
 STATE_FILE=$(mktemp)
@@ -39,6 +40,12 @@ STATE="app_close"
 PAUSESTATE=$(flatpak run --command=syncthing com.github.zocker_160.SyncThingy cli config folders "$FOLDERID" paused get)
 while true; do
 #reads the other devices state from the temp file
+	if [[ "$REQUIRESETHERNET" == "true" ]] && ! nmcli -t -f TYPE,STATE device | grep -qx 'ethernet:connected'; then
+		PAUSESTATE="true"
+		flatpak run --command=syncthing com.github.zocker_160.SyncThingy cli config folders "$FOLDERID" paused set true
+		sleep 10
+		continue
+	fi
 	RECIVEDSTATE=$(<"$STATE_FILE")
 	#reads and writes the state of the app
 	if [[ -n $(pgrep "$PROGRAMNAME") ]]; then
