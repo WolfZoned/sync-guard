@@ -18,6 +18,7 @@ listener_in_background() {
 		# verifiest that the ping data is valid
 		if [[ "$RECIVED" == "app_open" || "$RECIVED" == "app_close" ]]; then
 			# writes the ping data to a temp file for cross process storage
+			echo "Received: $RECIVED"
 			printf '%s\n' "$RECIVED" > "$STATE_TMP" && mv -f -- "$STATE_TMP" "$STATE_FILE"
 		fi
 		# checks if both the app is open and the ping is app_open
@@ -39,13 +40,15 @@ STATE="app_close"
 #reads the pause state from syncthing
 PAUSESTATE=$(flatpak run --command=syncthing com.github.zocker_160.SyncThingy cli config folders "$FOLDERID" paused get)
 while true; do
-#reads the other devices state from the temp file
+	#checks the optinal ethernet
 	if [[ "$REQUIRESETHERNET" == "true" ]] && ! nmcli -t -f TYPE,STATE device | grep -qx 'ethernet:connected'; then
+		#if there is a requirement, and no ethernet, it pauses and waits a while
 		PAUSESTATE="true"
 		flatpak run --command=syncthing com.github.zocker_160.SyncThingy cli config folders "$FOLDERID" paused set true
 		sleep 10
 		continue
 	fi
+	#reads the other devices state from the temp file
 	RECIVEDSTATE=$(<"$STATE_FILE")
 	#reads and writes the state of the app
 	if [[ -n $(pgrep "$PROGRAMNAME") ]]; then
@@ -68,6 +71,7 @@ while true; do
 		#sends the state to cloak, and only remembers if the ping was a success
 		if printf '%s\n' "$STATE" | nc -w 2 "$SYNCEDDEVICENAME" "$COMMUNICATIONPORT"; then
 			LASTSENT=$STATE
+			echo "Sent: $STATE"
 		fi
 	fi
 
