@@ -31,8 +31,8 @@ listener_in_background &
 LISTENER_PID=$!
 trap 'kill "$LISTENER_PID" 2>/dev/null; rm -f -- "$STATE_FILE" "$STATE_TMP"' EXIT
 
-LASTSENT=
-STATE=
+LASTSENT="prism_close"
+STATE="prism_close"
 #reads the pause state from syncthing
 PAUSESTATE=$(flatpak run --command=syncthing com.github.zocker_160.SyncThingy cli config folders "$FOLDERID" paused get)
 while true; do
