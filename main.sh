@@ -15,10 +15,10 @@ listener_in_background() {
 	while true; do
 		#reads and saves the ping
 		RECIVED=$(nc -l "$(tailscale ip -4)" "$COMMUNICATIONPORT")
+			echo "Received: $RECIVED"
 		# verifiest that the ping data is valid
 		if [[ "$RECIVED" == "app_open" || "$RECIVED" == "app_close" ]]; then
 			# writes the ping data to a temp file for cross process storage
-			echo "Received: $RECIVED"
 			printf '%s\n' "$RECIVED" > "$STATE_TMP" && mv -f -- "$STATE_TMP" "$STATE_FILE"
 		fi
 		# checks if both the app is open and the ping is app_open
@@ -43,6 +43,7 @@ while true; do
 	#checks the optinal ethernet
 	if [[ "$REQUIRESETHERNET" == "true" ]] && ! nmcli -t -f TYPE,STATE device | grep -qx 'ethernet:connected'; then
 		#if there is a requirement, and no ethernet, it pauses and waits a while
+		echo "No ethernet found"
 		PAUSESTATE="true"
 		flatpak run --command=syncthing com.github.zocker_160.SyncThingy cli config folders "$FOLDERID" paused set true
 		sleep 10
