@@ -1,19 +1,22 @@
 #!/bin/bash
 
 
-# LEGACY CODE
-# sets up a background listener using nc on port 9000
-# it can only be used over a tailscale network
-#nc -lk "$(tailscale ip -4)" 9000 &
-#trap "kill $!" EXIT
-#the trap kills the listener as soon as the script finishes (is forcefully closed)
+FOLDERID="tkp5e-jzoss"
 
+#creates and remembers a temp file to store recieved data ccacress processes
+STATE_FILE=$(mktemp)
+STATE_TMP="${STATE_FILE}.tmp"
 
 # an inf loop that ends when the user does a ctrl+c
 listener_in_background() {
 	while true; do
 		#reads and saves the ping
 		RECIVED=$(nc -l "$(tailscale ip -4)" 9000)
+		# verifiest that the ping data is valid
+		if [[ "$RECIVED" == "prism_open" || "$RECIVED" == "prism_close" ]]; then
+			# writes the ping data to a temp file for cross process storage
+			printf '%s\n' "$RECIVED" > "$STATE_TMP" && mv -f -- "$STATE_TMP" "$STATE_FILE"
+		fi
 		# checks if both prisim is open and the ping is prism_open
 		if [[ -n $(pgrep "prism") && "$RECIVED" == "prism_open" ]]; then
 			# sends the user a notification 
@@ -24,15 +27,32 @@ listener_in_background() {
 
 # runs the listener in the background
 listener_in_background &
+# deletes the temp file when script is closed/killed
+LISTENER_PID=$!
+trap 'kill "$LISTENER_PID" 2>/dev/null; rm -f -- "$STATE_FILE" "$STATE_TMP"' EXIT
 
 LASTSENT=
 STATE=
+#reads the pause state from syncthing
+PAUSESTATE=$(flatpak run --command=syncthing com.github.zocker_160.SyncThingy cli config folders "$FOLDERID" paused get)
 while true; do
+#reads the other devices state from the temp file
+	RECIVEDSTATE=$(<"$STATE_FILE")
 	#reads and writes the state of prism
 	if [[ -n $(pgrep "prism") ]]; then
 		STATE="prism_open"
 	else
 		STATE="prism_close"
+	fi
+	# checks if conditions are correct to pause file sycning
+	if [[ "$PAUSESTATE" == "false" && "$STATE" == "prism_open" && "$RECIVEDSTATE" == "prism_open" ]]; then
+		PAUSESTATE="true"
+		flatpak run --command=syncthing com.github.zocker_160.SyncThingy cli config folders "$FOLDERID" paused set true
+	fi
+	#checks if conditions are correct to unpause file sycning
+	if [[ "$PAUSESTATE" == "true" && ( "$STATE" == "prism_close" || "$RECIVEDSTATE" == "prism_close" ) ]]; then
+		PAUSESTATE="false"
+		flatpak run --command=syncthing com.github.zocker_160.SyncThingy cli config folders "$FOLDERID" paused set false
 	fi
 	#compares the states to see if anything changed
 	if [[ "$STATE" != "$LASTSENT" ]]; then
@@ -43,29 +63,4 @@ while true; do
 	fi
 
 	sleep 1
-
-
-
-
-
-	# LEGACY CODE
-	#RECIVED=$(timeout 2 nc -l "$(tailscale ip -4)" 9000)
-	#if [[ -n $(pgrep "prism") ]]; then
-	#	# pings cloak over tailscale ip
-	#	echo "prism_open" | nc -v cloak 9000
-	#	if [[ "$RECIVED" == "prism_open" ]]; then
-			# puts a notification on the screen that must be manually closed
-	#		notify-send -u critical "Prism is open across multiple devices" "sent from sync-guard"
-			# waits till app is closed to prevent spam
-	#		while [[ -n "$(pgrep prism)" && "$RECIVED" != "prism_close" ]]; do
-	#			RECIVED=$(timeout 2 nc -l "$(tailscale ip -4)" 9000)				
-				#if [[ "$RECIVED" == "prism_open" ]]; then
-					# puts a notification on the screen that must be manually closed
-				#	notify-send -u critical "Prism is open across multiple devices" "sent from sync-guard"
-				#fi
-	#		done
-	#		echo "prism_close" | nc -v cloak 9000
-			
-	#	fi
-	#fi
 done
