@@ -21,11 +21,6 @@ listener_in_background() {
 			PREVIOUS_STATE=$(<"$STATE_FILE")
 			if [[ "$RECEIVED_MESSAGE" != "$PREVIOUS_STATE" ]] && printf '%s\n' "$RECEIVED_MESSAGE" > "$STATE_TMP" && mv -f -- "$STATE_TMP" "$STATE_FILE"; then
 				echo "Received: $RECEIVED_MESSAGE"
-				# checks if both the app is open and the ping is app_open
-				if [[ -n $(pgrep "$PROGRAM_NAME") && "$RECEIVED_MESSAGE" == "app_open" ]]; then
-					# sends the user a notification
-					notify-send -u critical "$PROGRAM_NAME is open across multiple devices" "sent from sync-guard"
-				fi
 			fi
 			# sends a confirmation ping to other device to tell it to stop sending data
 			printf '%s_received\n' "$RECEIVED_MESSAGE" | nc -N -w 2 "$SYNCED_DEVICE_NAME" "$COMMUNICATION_PORT" >/dev/null 2>&1
@@ -45,6 +40,7 @@ trap 'kill "$LISTENER_PID" 2>/dev/null; rm -f -- "$STATE_FILE" "$STATE_TMP" "$RE
 
 LAST_SENT=""
 PENDING_STATE=""
+NOTIFICATION_SENT="false"
 STATE="app_close"
 #reads the pause state from syncthing
 PAUSE_STATE=$(flatpak run --command=syncthing com.github.zocker_160.SyncThingy cli config folders "$FOLDER_ID" paused get)
@@ -65,6 +61,16 @@ while true; do
 		STATE="app_open"
 	else
 		STATE="app_close"
+	fi
+	# checks if the app is open on both devices
+	if [[ "$STATE" == "app_open" && "$RECEIVED_STATE" == "app_open" ]]; then
+		if [[ "$NOTIFICATION_SENT" == "false" ]]; then
+		# if nothing has been sent, sends a notification
+			notify-send -u critical "$PROGRAM_NAME is open across multiple devices" "sent from sync-guard"
+			NOTIFICATION_SENT="true"
+		fi
+	else
+		NOTIFICATION_SENT="false"
 	fi
 	# checks if conditions are correct to pause file sycning
 	if [[ "$PAUSE_STATE" == "false" && "$STATE" == "app_open" && "$RECEIVED_STATE" == "app_open" ]]; then
@@ -107,3 +113,4 @@ while true; do
 	# keeps my pc/laptop from dying
 	sleep 1
 done
+
